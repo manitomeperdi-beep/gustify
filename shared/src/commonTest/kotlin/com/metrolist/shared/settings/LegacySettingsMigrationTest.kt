@@ -415,12 +415,10 @@ class LegacySettingsMigrationTest {
     }
 
     @Test
-    fun mergedToggleTurnsCanvasBackOnOnlyForUsersWhoHadAnimatedCovers() {
+    fun mergedToggleKeepsCanvasOffOnlyForUsersWhoTurnedItOff() {
         for (version in 11..13) {
             assertTrue(Settings(MapSettings("settingsMigrationVersion" to version, "enableAnimatedCovers" to true)).playerCanvasEnabled)
-            assertFalse(Settings(MapSettings("settingsMigrationVersion" to version, "enableAnimatedCovers" to false)).playerCanvasEnabled)
         }
-        assertFalse(Settings(MapSettings("settingsMigrationVersion" to 14, "enableAnimatedCovers" to true)).playerCanvasEnabled)
         assertFalse(
             Settings(
                 MapSettings("settingsMigrationVersion" to 12, "playerCanvasEnabled" to false, "enableAnimatedCovers" to true),

@@ -41,6 +41,7 @@ import androidx.compose.ui.text.style.TextAlign
 import com.metrolist.shared.model.WordTimestamp
 import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.ui.components.lyrics.LYRICS_LINE_HORIZONTAL_PADDING
+import com.metrolist.shared.ui.components.lyrics.LocalReadAheadLyrics
 import com.metrolist.shared.ui.components.lyrics.nextLyricsDeadlineIndex
 import kotlin.math.PI
 import kotlin.math.abs
@@ -719,6 +720,12 @@ internal fun AppleWordAnimation(
                     computePivotY = { it.subLayout.size.height * 0.8f + fontSizePx * 0.3f },
                 )
             }
+        val beats =
+            if (LocalReadAheadLyrics.current && !isBackground) {
+                remember(clusters, statics, alignedSyllables) { singAlongBeats(clusters, statics, alignedSyllables) }
+            } else {
+                emptyList()
+            }
         val clusterMotionOff =
             remember(clusters, isArabicOrRtl) {
                 BooleanArray(clusters.size) { isArabicOrRtl || clusters[it].isRtl || clusters[it].isJoiningScript }
@@ -1055,6 +1062,8 @@ internal fun AppleWordAnimation(
                     expressiveAccent = expressiveAccent,
                 )
             }
+
+            if (isActiveLine) drawSingAlongDot(beats, currentPositionProvider(), litColor, extraPaddingPx)
         }
     }
 }

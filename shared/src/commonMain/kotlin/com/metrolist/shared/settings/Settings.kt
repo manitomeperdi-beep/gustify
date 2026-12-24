@@ -498,7 +498,7 @@ class Settings(
     var floatingSearch by preference(false)
     var voiceSearchEnabled by preference(VoiceSearchEnabledKey, true)
 
-    var playerCanvasEnabled by preference(false)
+    var playerCanvasEnabled by preference(true)
 
     var hasCanvasToggle = false
 
@@ -572,10 +572,10 @@ class Settings(
 
     var globalLyricsOffsetMs by preference(GlobalLyricsOffsetMsKey, 0)
     var lyricsAnimationStyle by preference("Apple")
-    var lyricsTextSize by preference(36f)
+    var lyricsTextSize by preference(28f)
     var lyricsLineSpacing by preference(1.3f)
     var lyricsPlusLighter by preference(LyricsPlusLighterKey, true)
-    var lyricsNeutralColor by preference(LyricsNeutralColorKey, false)
+    var lyricsNeutralColor by preference(LyricsNeutralColorKey, true)
     var lyricsAlwaysShowBackgroundLines by preference(LyricsAlwaysShowBackgroundLinesKey, false)
     var subtitleTextSize by preference(16f)
     var lyricsClickToSeek by preference(true)
@@ -584,7 +584,7 @@ class Settings(
     var lyricsActiveByRealTiming by preference(LyricsActiveByRealTimingKey, false)
     var lyricsProgressiveBlur by preference(LyricsProgressiveBlurKey, false)
 
-    var lyricsTextPosition by preference("CENTER")
+    var lyricsTextPosition by preference("LEFT")
     var activeLyricsTextPosition by preference(ActiveLyricsTextPositionKey, "CENTER")
     var lyricsShareImageStyle by preference(LyricsShareImageStyleKey, "")
     var lyricsAutoScroll by preference(true)
@@ -728,7 +728,7 @@ class Settings(
     var enableLogging by preference(false)
     var sentryEnabled by preference(SentryEnabledKey, false)
     var blockScreenshots by preference(false)
-    var keepScreenOnMode by preference(KeepScreenOnMode.NEVER)
+    var keepScreenOnMode by preference(KeepScreenOnMode.LYRICS)
     var enableDiscordIntegration by preference(false)
     var discordRpcShowArtistIcon by preference(true)
     var discordAdvancedMode by preference(false)
@@ -850,7 +850,7 @@ class Settings(
     var playbackClientHealthJson by blobPreference(PlaybackClientHealthJsonKey)
 
     var enableAnimatedCovers by preference(false)
-    var disableAnimatedArtworkOnMobileData by preference(DisableAnimatedArtworkOnMobileDataKey, false)
+    var disableAnimatedArtworkOnMobileData by preference(DisableAnimatedArtworkOnMobileDataKey, true)
 
     fun isAnimatedArtworkAllowedOnNetwork(network: PlaybackNetworkState = PlaybackNetworkStateStore.current): Boolean =
         !disableAnimatedArtworkOnMobileData || !network.isCellular

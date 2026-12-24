@@ -154,10 +154,14 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.TimeSource
 
 private const val LYRICS_ANCHOR_RATIO = 0.5f
+private const val LYRICS_READ_AHEAD_ANCHOR_RATIO = 0.3f
 private const val MAX_PRE_CENTER_STAGGER_LINES = 4
 private const val LYRICS_TEXT_MEASURER_CACHE_SIZE = 384
 private const val PENDING_SEEK_TIMEOUT_MS = 650L
 internal val LocalCompactPlayerLyrics = staticCompositionLocalOf { false }
+
+/** Keeps the coming lines bright and high on screen, for singing along. */
+internal val LocalReadAheadLyrics = staticCompositionLocalOf { false }
 private val LYRICS_FADE_TOP_DP = 130.dp
 private val LYRICS_FADE_BOTTOM_DP = 160.dp
 private val LYRICS_KEEP_ALIVE_ZONE_BASE_DP = 350.dp
@@ -683,7 +687,7 @@ fun LyricsView(
                 }
             }
         }
-        val anchorY = viewportHeightPx * LYRICS_ANCHOR_RATIO
+        val anchorY = viewportHeightPx * if (LocalReadAheadLyrics.current) LYRICS_READ_AHEAD_ANCHOR_RATIO else LYRICS_ANCHOR_RATIO
         val activeLineHalfHeightPx = activeLineGroupHeightPx / 2f
         val topBlurEndPx =
             if (activeLineGroupHeightPx > 0) {

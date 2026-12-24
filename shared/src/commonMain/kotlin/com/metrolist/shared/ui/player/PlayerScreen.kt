@@ -394,6 +394,7 @@ internal fun ArtworkSwipeBox(
     modifier: Modifier = Modifier,
     contentAlignment: Alignment = Alignment.Center,
     swipeEdgePadding: Dp = 0.dp,
+    paneSpacing: Dp = ARTWORK_SWIPE_PANE_SPACING,
     fullscreenSwipeState: FullscreenArtworkSwipeState? = null,
     adjacentArtwork: @Composable BoxScope.(url: String) -> Unit,
     overlay: @Composable BoxScope.() -> Unit,
@@ -420,7 +421,7 @@ internal fun ArtworkSwipeBox(
         if (fullscreenSwipeState != null) {
             0f
         } else {
-            with(LocalDensity.current) { ARTWORK_SWIPE_PANE_SPACING.toPx() }
+            with(LocalDensity.current) { paneSpacing.toPx() }
         }
     val currentPaneSpacingPx by rememberUpdatedState(paneSpacingPx)
     val edgePaddingPx = with(LocalDensity.current) { swipeEdgePadding.toPx() }
@@ -934,6 +935,9 @@ fun PlayerScreen(
     val uiState by viewModel.uiState.collectWhilePlayerActive(isPlayerContentVisible && isScreenVisible)
     val windowSize = LocalWindowInfo.current.containerSize
     val isLandscape = windowSize.width > windowSize.height
+    val usesGustifyPlayer =
+        !LocalIsTv.current && !isLandscape &&
+            with(LocalDensity.current) { windowSize.width.toDp() < 600.dp && windowSize.height.toDp() >= 560.dp }
     val isImmersive = Settings.shared.immersivePlayer
     val allowArtworkExpansion = !isImmersive || !isLandscape || uiState.isVideoModeActive
     val isFullscreen = uiState.isFullscreen && allowArtworkExpansion
@@ -1068,7 +1072,8 @@ fun PlayerScreen(
     }
 
     val backClosesPlayer =
-        !showLyricsOffsetEditor && !uiState.isLyricsExpanded && !uiState.isQueueVisible && !(isFullscreen && !uiState.isLyricsVisible)
+        !showLyricsOffsetEditor && !uiState.isLyricsExpanded && !uiState.isQueueVisible &&
+            !(isFullscreen && !uiState.isLyricsVisible) && !(usesGustifyPlayer && uiState.isLyricsVisible)
     SheetCollapseBackHandler(
         state = bottomSheetState,
         enabled = isPlayerBackHandlerEnabled,
@@ -1079,6 +1084,7 @@ fun PlayerScreen(
             uiState.isLyricsExpanded -> viewModel.setLyricsExpanded(false)
             uiState.isQueueVisible -> viewModel.setQueueVisible(false)
             isFullscreen && !uiState.isLyricsVisible -> viewModel.toggleFullscreen()
+            usesGustifyPlayer && uiState.isLyricsVisible -> viewModel.setLyricsVisible(false)
             else -> onClose()
         }
     }
@@ -1107,7 +1113,7 @@ fun PlayerScreen(
     val playerType = Settings.shared.playerType
     // Opt-in layout that moves the top bar actions into the bottom controls.
     val playerActionsAtBottom = Settings.shared.playerActionsAtBottom && playerType != PlayerType.CLASSIC
-    val usesFullscreenThumbnail = playerThumbnailStyle == PlayerThumbnailStyle.FULLSCREEN
+    val usesFullscreenThumbnail = playerThumbnailStyle == PlayerThumbnailStyle.FULLSCREEN && !usesGustifyPlayer
     val prefersTallCover = usesFullscreenThumbnail && !isLandscape
     val playbackNetwork by PlaybackNetworkStateStore.state.collectAsState()
     val artworkAllowedOnNetwork = Settings.shared.isAnimatedArtworkAllowedOnNetwork(playbackNetwork)
@@ -1184,14 +1190,16 @@ fun PlayerScreen(
         shouldPresentMusicVideo && !uiState.isLyricsVisible &&
             currentSong?.id == uiState.currentSong?.id
     val isCanvasBackdropVisible =
-        usesCanvasThumbnail &&
+        !usesGustifyPlayer &&
+            usesCanvasThumbnail &&
             !bottomSheetState.isCollapsed &&
             !showVideoSurface &&
             !uiState.isLyricsVisible
     val playerBackground = Settings.shared.playerBackgroundStyle
     val playerAppColorScheme = MaterialTheme.colorScheme
     val usesArtworkBackdrop =
-        playerBackground != PlayerBackgroundStyle.SOLID ||
+        usesGustifyPlayer ||
+            playerBackground != PlayerBackgroundStyle.SOLID ||
             isCanvasBackdropVisible ||
             (usesFullscreenThumbnail && currentSong?.displayThumbnail != null && !uiState.isLyricsVisible)
     val usesAdaptiveControls = Settings.shared.monochromePlayerControls && usesArtworkBackdrop
@@ -1234,7 +1242,7 @@ fun PlayerScreen(
     var canvasMinimalUi by rememberSaveable { mutableStateOf(false) }
     if (!isCanvasBackdropVisible || !allowArtworkExpansion) canvasMinimalUi = false
     val shouldFetchLyrics = playerContentState.isActive && (uiState.isLyricsVisible || uiState.isSubtitleActive)
-    val showActiveLyrics = Settings.shared.showLyricsOnPlayer || canvasMinimalUi
+    val showActiveLyrics = Settings.shared.showLyricsOnPlayer || canvasMinimalUi || usesGustifyPlayer
     val shouldLoadLyrics = shouldFetchLyrics || (playerContentState.isActive && showActiveLyrics)
 
     LaunchedEffect(
@@ -1361,6 +1369,7 @@ fun PlayerScreen(
             val textBackgroundColor by animateColorAsState(
                 targetValue =
                     if (
+                        usesGustifyPlayer ||
                         isCanvasBackdropVisible ||
                         (
                             usesFullscreenThumbnail && currentSong?.displayThumbnail != null && !uiState.isLyricsVisible &&
@@ -1421,7 +1430,7 @@ fun PlayerScreen(
             val usesCompactQueuePeek = playerActionsAtBottom && !isTv
             val queueCollapsedBound =
                 when {
-                    useLandscapeLayout -> 0.dp
+                    useLandscapeLayout || usesGustifyPlayer -> 0.dp
                     usesCompactQueuePeek -> QueuePeekHeight + navigationBarBottomPadding
                     else -> QueuePeekHeight + 16.dp + navigationBarBottomPadding
                 } + 1.dp
@@ -1450,7 +1459,8 @@ fun PlayerScreen(
             val controlsBesideArtwork = useLandscapeLayout && !useTabletLayout && !landscapeQueueVisible
             val fullscreenSwipeState = remember { FullscreenArtworkSwipeState() }
             val swipesFullscreenBackground =
-                (showFullscreenThumbnailBackground || usesCanvasThumbnail) &&
+                !usesGustifyPlayer &&
+                    (showFullscreenThumbnailBackground || usesCanvasThumbnail) &&
                     !showVideoSurface &&
                     !uiState.isLyricsVisible &&
                     !(useLandscapeLayout && (useTabletLayout || landscapeQueueVisible))
@@ -1489,9 +1499,9 @@ fun PlayerScreen(
             }
             // Phone landscape has no room above the controls, so cast and the audio/video switch move into the player menu.
             val landscapeMenuActions =
-                if (useLandscapeLayout && !isTv && !landscapeQueueVisible) {
+                if ((useLandscapeLayout || usesGustifyPlayer) && !isTv && !landscapeQueueVisible) {
                     buildList {
-                        if (showVideoButton) {
+                        if (showVideoButton && !usesGustifyPlayer) {
                             add(
                                 PlayerMenuAction(
                                     icon =
@@ -1658,7 +1668,7 @@ fun PlayerScreen(
                                 .background(backgroundColor),
                     )
 
-                    if (isPlayerContentVisible && !isFullscreen) {
+                    if (isPlayerContentVisible && !isFullscreen && !usesGustifyPlayer) {
                         Box(Modifier.fillMaxSize()) {
                             if (playerBackground == PlayerBackgroundStyle.BLURRED_ARTWORK && currentSong?.displayThumbnail != null) {
                                 PlayerBackgroundArtwork(currentSong.displayThumbnail!!, artworkCrossfade) { backgroundUrl ->
@@ -2029,6 +2039,78 @@ fun PlayerScreen(
                                     overlayControls = landscapeOverlayControls,
                                 )
                             }
+                        } else if (usesGustifyPlayer) {
+                            GustifyPlayer(
+                                viewModel = viewModel,
+                                uiState = uiState,
+                                song = currentSong,
+                                isPlaying = isPlaying,
+                                isLoading = isPlayerLoading,
+                                isLiked = isLiked,
+                                duration = duration,
+                                canControl = !isListenTogetherGuest,
+                                isCasting = castState.isConnected,
+                                isBuffering = isPlaybackLoading,
+                                artworkSwipeEnabled = artworkSwipeEnabled,
+                                artworkSwipeSensitivity = Settings.shared.swipeSensitivity,
+                                replacementArtworkReady = replacementArtworkReady,
+                                artworkCrossfade = artworkCrossfade,
+                                showVideoButton = showVideoButton,
+                                isVideoActive = isVideoModeActive,
+                                isVideoResolving = isVideoModeResolving,
+                                showVideoSurface = showVideoSurface,
+                                coverVideo =
+                                    if (renderAnimatedCover) {
+                                        { coverModifier ->
+                                            canvasLayers.Render(
+                                                current = currentCanvasLayer,
+                                                playing = isPlaying && !uiState.isLyricsVisible,
+                                                onError = { layer -> viewModel.retryMusicVideoCanvas(layer.songId, layer.url) },
+                                                modifier = coverModifier,
+                                            )
+                                        }
+                                    } else {
+                                        null
+                                    },
+                                videoSurface =
+                                    if (showVideoSurface || prepareVideoSurface) {
+                                        { surfaceModifier ->
+                                            platform.MusicVideoSurface(
+                                                cornerRadius = 0.dp,
+                                                fillContainer = true,
+                                                showControls = showVideoSurface,
+                                                showPlaceholder = showVideoSurface,
+                                                onFullscreenClick = onToggleFullscreen,
+                                                modifier = surfaceModifier,
+                                            )
+                                        }
+                                    } else {
+                                        null
+                                    },
+                                lyricsOffsetEditor =
+                                    if (showLyricsOffsetEditor) {
+                                        {
+                                            LyricsOffsetEditor(
+                                                offsetMs = uiState.lyricsOffsetMs,
+                                                onOffsetChange = { offset ->
+                                                    currentSong?.let { viewModel.setLyricsOffset(it.id, offset) }
+                                                },
+                                                onDone = { showLyricsOffsetEditor = false },
+                                                contentColor = Color.White,
+                                            )
+                                        }
+                                    } else {
+                                        null
+                                    },
+                                onToggleVideo = { playerConnection?.setVideoMode(!isVideoModeActive) },
+                                onToggleLike = toggleDisplayedLike,
+                                onClose = onClose,
+                                onOpenQueue = ::openQueueSheet,
+                                onShowMenu = { showPlayerMenu = true },
+                                onShowLyricsMenu = { showLyricsMenu = true },
+                                onNavigateToAlbum = onNavigateToAlbum,
+                                onNavigateToArtist = onNavigateToArtist,
+                            )
                         } else {
                             // Split-screen windows can be shorter than the controls; scroll instead of overlapping them.
                             val portraitScroll = rememberScrollState()
@@ -3220,14 +3302,16 @@ fun PlayerScreen(
                                 backHandlerEnabled = isPlayerBackHandlerEnabled,
                                 predictiveBack = true,
                                 modifier = Modifier.fillMaxSize().padding(top = queueSheetTopPadding),
-                                isDraggableWhenCollapsed = true,
+                                isDraggableWhenCollapsed = !usesGustifyPlayer,
                                 collapsedContentAlpha = { progress -> (1f - progress * 5f).coerceIn(0f, 1f) },
                                 contentAlpha = { progress -> ((progress - 0.2f) * 4f).coerceIn(0f, 1f) },
                                 preserveContentWhenCollapsed = false,
                                 collapsedContent = {
                                     // The collapsed bar sits on the player backdrop, not the sheet surface.
                                     PlayerControlColors(darkBackdrop = playerColorScheme.surface.luminance() < 0.5f) {
-                                        if (playerType == PlayerType.CLASSIC) {
+                                        if (usesGustifyPlayer) {
+                                            Unit
+                                        } else if (playerType == PlayerType.CLASSIC) {
                                             VintageClassicBottomBar(
                                                 queueText = stringResource(Res.string.queue),
                                                 sleepTimerText = stringResource(Res.string.sleep_timer),

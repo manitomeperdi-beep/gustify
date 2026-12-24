@@ -12,7 +12,9 @@ import com.metrolist.shared.equalizer.EqualizerProfiles
 import com.metrolist.shared.equalizer.MAX_AUDIO_BOOST_DB
 import com.metrolist.shared.equalizer.MIN_AUDIO_PREAMP_DB
 import com.metrolist.shared.equalizer.ParametricEqualizer
+import com.metrolist.shared.playback.SoundTrail
 import java.nio.ByteBuffer
+import kotlin.math.sqrt
 
 /** Bypasses non-16-bit PCM to avoid failing playback on unsupported formats. */
 @OptIn(UnstableApi::class)
@@ -56,6 +58,7 @@ internal class EqualizerAudioProcessor(
         }
         val size = inputBuffer.remaining()
         if (size == 0) return
+        SoundTrail.level = loudness(inputBuffer, inputAudioFormat.channelCount)
         val eq = equalizer
         val current = configuration()
         eq?.update(current.profile)
@@ -120,4 +123,21 @@ internal class EqualizerAudioProcessor(
         configuredFormat = AudioProcessor.AudioFormat.NOT_SET
         gainReductionDb = 0f
     }
+}
+
+/** Root mean square of a PCM16 buffer, from every eighth frame of its first channel. */
+private fun loudness(
+    buffer: ByteBuffer,
+    channels: Int,
+): Float {
+    val samples = buffer.asShortBuffer()
+    val step = channels.coerceAtLeast(1) * 8
+    var sum = 0.0
+    var count = 0
+    for (i in samples.position() until samples.limit() step step) {
+        val sample = samples.get(i) / 32768.0
+        sum += sample * sample
+        count++
+    }
+    return if (count == 0) 0f else sqrt(sum / count).toFloat()
 }

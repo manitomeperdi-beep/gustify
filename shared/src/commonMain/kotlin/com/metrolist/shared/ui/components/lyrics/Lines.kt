@@ -889,8 +889,18 @@ internal fun InlineLyricsLine(
 
     // Word-by-word highlighting needs lower line opacity for readability.
     val compactLines = LocalCompactPlayerLyrics.current
+    val readAhead = LocalReadAheadLyrics.current
     val unlitAlpha =
-        if (compactLines) {
+        if (readAhead) {
+            when {
+                isActive -> 0.7f
+                !isAutoScrollEnabled || !isLrcSynced -> 0.82f
+                signedDistance < 0 -> 0.3f
+                signedDistance <= 2 -> 0.82f
+                signedDistance == 3 -> 0.66f
+                else -> 0.55f
+            }
+        } else if (compactLines) {
             0.58f
         } else if (isPlusLighter) {
             0.2f
@@ -904,7 +914,7 @@ internal fun InlineLyricsLine(
     val staggerDurationMs = (750 + staggerDelayMs).toInt()
     val scaleStaggerDurationMs = (800 + staggerDelayMs * 2).toInt()
     val targetScale =
-        if (isActive || !isAutoScrollEnabled || isSelectionMode) {
+        if (isActive || !isAutoScrollEnabled || isSelectionMode || readAhead) {
             1.0f
         } else if (isLrcSynced) {
             when (distance) {

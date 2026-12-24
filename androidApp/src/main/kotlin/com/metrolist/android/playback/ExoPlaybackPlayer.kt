@@ -75,6 +75,7 @@ import com.metrolist.shared.playback.PlaybackSeekSource
 import com.metrolist.shared.playback.QueuePlaybackRequest
 import com.metrolist.shared.playback.QueueRemoval
 import com.metrolist.shared.playback.SeekableMediaSource
+import com.metrolist.shared.playback.SoundTrail
 import com.metrolist.shared.playback.TokenlessStreamRenewal
 import com.metrolist.shared.playback.YouTubePlaybackReporter
 import com.metrolist.shared.playback.asManuallyAddedQueueItem
@@ -1136,6 +1137,7 @@ class ExoPlaybackPlayer(
                 .collect { applyAudioPreferences() }
         }
         attachPlayerListeners(exo)
+        scope.launch { recordSoundTrail() }
         scope.launch {
             snapshotFlow { Settings.shared.playAlongsideOtherApps }
                 .drop(1)
@@ -2299,6 +2301,23 @@ class ExoPlaybackPlayer(
         }
     }
 
+    private suspend fun recordSoundTrail() {
+        val store = SoundTrailFiles(context)
+        isPlaying.collectLatest { playing ->
+            if (!playing) {
+                SoundTrail.save(store)
+                return@collectLatest
+            }
+            while (true) {
+                // A music video has its own timing, so it must not redraw the song's trail.
+                if (controllerClock == null && !isCasting() && currentResource?.hasVideo != true) {
+                    SoundTrail.record(currentSong.value?.id, exo.currentPosition, duration.value, store)
+                }
+                delay(100L)
+            }
+        }
+    }
+
     private fun updateOffloadPreferences(
         player: ExoPlayer,
         parameters: PlaybackParameters = player.playbackParameters,
@@ -2323,7 +2342,8 @@ class ExoPlaybackPlayer(
                     speed = parameters.speed,
                     pitch = parameters.pitch,
                     crossfade = Settings.shared.crossfadeEnabled,
-                    meterActive = AudioSpectrumMeter.hasConsumers.value,
+                    // Offloaded audio skips the processors that the sound trail listens to.
+                    meterActive = true,
                     audioResourceAvailable = resource != null,
                     outputFailed = offloadFailed,
                 ).canOffload
