@@ -6,6 +6,11 @@ on:
     tags: ['v*']
   workflow_dispatch:
 
+# GitHub only sets pipefail when the shell is named.
+defaults:
+  run:
+    shell: bash
+
 permissions:
   contents: read
 
