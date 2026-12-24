@@ -2,7 +2,7 @@ name: Gustify
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'feat/**', 'fix/**']
     tags: ['v*']
   workflow_dispatch:
 
@@ -57,7 +57,14 @@ jobs:
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
           ./gradlew :androidApp:assembleFossRelease --no-daemon --no-configuration-cache \
             -x :androidApp:lintVitalFossRelease --max-workers=4 \
-            "-Dorg.gradle.jvmargs=-Xmx8g -XX:MaxMetaspaceSize=1g -XX:+UseParallelGC -Dfile.encoding=UTF-8"
+            "-Dorg.gradle.jvmargs=-Xmx8g -XX:MaxMetaspaceSize=1g -XX:+UseParallelGC -Dfile.encoding=UTF-8" 2>&1 | tee build.log
+
+      - name: Report errors
+        if: failure()
+        run: |
+          errors=$(grep -E '^e: |\.kts?:[0-9]+:[0-9]+ |FAILED|What went wrong' -A1 build.log | sed "s#file://$GITHUB_WORKSPACE/##; s#$GITHUB_WORKSPACE/##" | head -c 12000)
+          errors=${errors//'%'/%25}
+          echo "::error::${errors//$'\n'/%0A}"
 
       - name: Collect APK
         run: |
@@ -81,3 +88,29 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "$GITHUB_REF_NAME" dist/Gustify.apk --repo "$GITHUB_REPOSITORY" --title "Gustify ${GITHUB_REF_NAME#v}" --generate-notes
+
+  checks:
+    if: github.ref_type == 'branch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - uses: ./.github/actions/prepare-ci-gradle
+        with:
+          cache-scope: gustify-checks
+
+      - name: Check format and settings migration
+        run: |
+          ./gradlew :shared:ktlintCheck :androidApp:ktlintCheck :shared:desktopTest \
+            --tests '*LegacySettingsMigrationTest' --continue --no-daemon 2>&1 | tee build.log
+
+      - name: Report errors
+        if: failure()
+        run: |
+          errors=$(grep -E '^e: |\.kts?:[0-9]+:[0-9]+ |FAILED|What went wrong' -A1 build.log | sed "s#file://$GITHUB_WORKSPACE/##; s#$GITHUB_WORKSPACE/##" | head -c 12000)
+          errors=${errors//'%'/%25}
+          echo "::error::${errors//$'\n'/%0A}"
