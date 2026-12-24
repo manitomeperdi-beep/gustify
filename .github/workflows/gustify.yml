@@ -81,6 +81,9 @@ jobs:
             tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
             "$tools/apksigner" verify --print-certs dist/Gustify.apk | tee certs.txt
             grep -q f4b85c7641d9707057ebc9b63d7abd8ee8a7c1359d6cd7ba32ae21511932b642 certs.txt
+            echo "::notice::APK signed with the Gustify key"
+          else
+            echo "::warning::APK is not signed"
           fi
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -112,7 +115,8 @@ jobs:
 
       - name: Check format and settings migration
         run: |
-          ./gradlew :shared:ktlintCheck :androidApp:ktlintCheck :shared:testAndroidHostTest \
+          ./gradlew :shared:runKtlintCheckOverCommonMainSourceSet :shared:runKtlintCheckOverCommonTestSourceSet \
+            :androidApp:ktlintCheck :shared:testAndroidHostTest \
             --tests '*LegacySettingsMigrationTest' --continue --no-daemon 2>&1 | tee build.log
 
       - name: Report errors
