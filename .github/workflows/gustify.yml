@@ -39,6 +39,7 @@ jobs:
       - uses: ./.github/actions/prepare-ci-gradle
         with:
           cache-scope: gustify-foss
+          java-distribution: zulu
           persist-configuration-cache: 'false'
 
       - name: Prepare signing
@@ -107,10 +108,11 @@ jobs:
       - uses: ./.github/actions/prepare-ci-gradle
         with:
           cache-scope: gustify-checks
+          java-distribution: zulu
 
       - name: Check format and settings migration
         run: |
-          ./gradlew :shared:ktlintCheck :androidApp:ktlintCheck :shared:desktopTest \
+          ./gradlew :shared:ktlintCheck :androidApp:ktlintCheck :shared:testAndroidHostTest \
             --tests '*LegacySettingsMigrationTest' --continue --no-daemon 2>&1 | tee build.log
 
       - name: Report errors
