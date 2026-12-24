@@ -1,0 +1,83 @@
+name: Gustify
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gustify-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: write
+    env:
+      KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Check that the tag matches appVersion
+        if: startsWith(github.ref, 'refs/tags/')
+        run: test "$GITHUB_REF_NAME" = "v$(sed -n 's/^appVersion=//p' gradle.properties)"
+
+      - uses: ./.github/actions/prepare-ci-gradle
+        with:
+          cache-scope: gustify-foss
+          persist-configuration-cache: 'false'
+
+      - name: Prepare signing
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            umask 077
+            printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/gustify.keystore"
+            {
+              echo "KEYSTORE_PATH=$RUNNER_TEMP/gustify.keystore"
+              echo "KEYSTORE_PASSWORD=android"
+              echo "KEY_ALIAS=androiddebugkey"
+              echo "KEY_PASSWORD=android"
+            } >> "$GITHUB_ENV"
+          elif [ "$GITHUB_REF_TYPE" = tag ]; then
+            echo "::error::Falta el secreto KEYSTORE_BASE64: no se publica una app sin firmar"
+            exit 1
+          fi
+
+      - name: Build
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          ./gradlew :androidApp:assembleFossRelease --no-daemon --no-configuration-cache \
+            -x :androidApp:lintVitalFossRelease --max-workers=4 \
+            "-Dorg.gradle.jvmargs=-Xmx8g -XX:MaxMetaspaceSize=1g -XX:+UseParallelGC -Dfile.encoding=UTF-8"
+
+      - name: Collect APK
+        run: |
+          mkdir dist
+          ls -la androidApp/build/outputs/apk/foss/release
+          cp androidApp/build/outputs/apk/foss/release/*.apk dist/Gustify.apk
+          if [ -n "${KEYSTORE_PATH:-}" ]; then
+            tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+            "$tools/apksigner" verify --print-certs dist/Gustify.apk | tee certs.txt
+            grep -q f4b85c7641d9707057ebc9b63d7abd8ee8a7c1359d6cd7ba32ae21511932b642 certs.txt
+          fi
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: Gustify
+          path: dist/Gustify.apk
+          retention-days: 7
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/Gustify.apk --repo "$GITHUB_REPOSITORY" --title "Gustify ${GITHUB_REF_NAME#v}" --generate-notes
